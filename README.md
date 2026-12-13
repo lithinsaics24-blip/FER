@@ -35,7 +35,7 @@ Image / webcam ─► Face detection (Haar + HOG fallback, CLAHE)
 python -m venv venv
 venv\Scripts\activate            # Windows      (Linux/macOS: source venv/bin/activate)
 pip install -r requirements.txt
-python download_models.py        # dlib 68-point landmark model -> models/
+python download_models.py        # dlib 68-point landmark model -> models/ (~100 MB)
 python tests/smoke_test_models.py   # checks TensorFlow + the three networks
 ```
 If `dlib-bin` fails to install, use `pip install dlib` (needs CMake and a C++ compiler), or on
@@ -81,38 +81,48 @@ The app degrades gracefully: without trained weights it still detects faces, lan
 features; without the dlib model it predicts with the CNN alone (geometric branch gated off).
 The webcam works on `localhost`; to use it from another device serve the app over HTTPS.
 
-## 5. Deployment (GitHub Pages frontend + hosted backend)
+## 5. Deployment (GitHub Pages frontend + Render backend)
 
 GitHub Pages only serves static files, so the site is split in two:
-the **frontend** (`templates/`, `static/`) on GitHub Pages and the **Python backend** (`app.py`) on a
-container host. Hugging Face Spaces is recommended: the free CPU tier has 16 GB RAM, which is enough for TensorFlow.
 
-**Backend on Hugging Face Spaces**
-1. Train the models (section 3) so `models/` holds the `*.weights.h5`, `geo_scaler.npz` and `metrics.json` files.
-2. Create a Space at huggingface.co/new-space, choose **Docker** (blank template), CPU basic.
-3. Push this project to the Space repository **including the `models/` files**. They are git-ignored on
-   GitHub, so add them with `git add -f models/*.h5 models/*.npz models/*.json models/figures`; files over 10 MB need Git LFS.
-   The Space's `README.md` must start with this header:
-   ```yaml
-   ---
-   title: AffectLens
-   sdk: docker
-   app_port: 7860
-   ---
-   ```
-4. Optional: in the Space settings set the variable `ALLOWED_ORIGINS=https://<github-user>.github.io` (default `*`).
-5. The backend URL is `https://<hf-user>-<space-name>.hf.space`; check `<url>/api/status`.
+| Part | Where | What |
+|---|---|---|
+| Frontend | GitHub Pages | `templates/` + `static/`, built by `.github/workflows/pages.yml` |
+| Backend | Render (free plan) | `app.py` + the pipeline, configured by `render.yaml` |
 
-The same `Dockerfile` works on Render, Railway, Fly.io or Google Cloud Run (it reads `PORT`); allow at least 2 GB RAM.
+The server does **not** need TensorFlow. Training exports the networks to `models/numpy_weights.npz`
+and `fer/npmodels.py` runs them with NumPy (same outputs as Keras to ~1e-7). The server
+uses about 250 MB of RAM, which fits Render's free 512 MB instance. Server packages are in `requirements-server.txt`.
 
-**Frontend on GitHub Pages**
+### Step 1 – put the trained model files in the repository
+After training (section 3) `models/` holds `numpy_weights.npz`, `geo_scaler.npz`, `metrics.json` and `figures/`.
+If you trained before this export existed, run `python -m training.export_numpy` once. Then:
+```bash
+git add models/numpy_weights.npz models/geo_scaler.npz models/metrics.json models/figures
+git commit -m "Add trained models"
+git push
+```
+The dlib landmark model is not committed (100 MB); Render downloads it during the build.
+
+### Step 2 – backend on Render
+1. Sign in at render.com with GitHub and allow access to this repository.
+2. **New → Blueprint**, pick this repository, and click **Apply**. `render.yaml` sets up everything
+   (Python 3.11, build command, gunicorn start command, health check, CORS for the GitHub Pages site).
+3. Wait for the first build (~5 min). The backend URL looks like `https://affectlens-api.onrender.com`.
+   Open `<url>/api/status`: `"engine": "numpy"` and all `models` `true` means it is ready.
+
+Free Render services sleep after 15 minutes without traffic; the first request after that takes about a minute.
+If the Pages site is at another address, change `ALLOWED_ORIGINS` in the Render dashboard (Environment).
+
+### Step 3 – frontend on GitHub Pages
 1. Repository **Settings → Pages → Source: GitHub Actions**.
-2. **Settings → Secrets and variables → Actions → Variables**: add `BACKEND_URL` = the backend URL above.
-3. Run the **Deploy frontend to GitHub Pages** workflow (Actions tab), or push a change to `templates/` or `static/`.
-4. The site is at `https://<github-user>.github.io/<repo>/`. You can point it at another backend
-   with `?api=https://other-backend` (remembered in the browser; `?api=` resets it).
+2. **Settings → Secrets and variables → Actions → Variables**: add `BACKEND_URL` = the Render URL.
+3. **Actions → Deploy frontend to GitHub Pages → Run workflow**.
+4. The site is at `https://<github-user>.github.io/<repo>/`. Any backend can be tried with
+   `?api=https://other-backend` (remembered in the browser; `?api=` resets it).
 
-The webcam works because both GitHub Pages and Spaces use HTTPS.
+The webcam works because both sites use HTTPS. The same backend also runs in Docker (`Dockerfile`,
+port 7860), for example on Hugging Face Spaces, Google Cloud Run or Fly.io.
 
 ## Research gaps addressed
 

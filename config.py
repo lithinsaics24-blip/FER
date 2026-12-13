@@ -22,6 +22,7 @@ CNN_WEIGHTS = MODELS_DIR / "cnn_only.weights.h5"
 GEO_WEIGHTS = MODELS_DIR / "geometric_only.weights.h5"
 FUSED_WEIGHTS = MODELS_DIR / "fused.weights.h5"
 GEO_SCALER = MODELS_DIR / "geo_scaler.npz"
+NUMPY_WEIGHTS = MODELS_DIR / "numpy_weights.npz"   # TensorFlow-free copy (training/export_numpy.py)
 METRICS_JSON = MODELS_DIR / "metrics.json"
 FEATURES_NPZ = DATA_DIR / "fer_features.npz"
 

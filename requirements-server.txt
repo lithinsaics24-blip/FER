@@ -1,0 +1,8 @@
+# Web server only (Render / Docker). No TensorFlow: the networks run with NumPy
+# from models/numpy_weights.npz (exported automatically by training/train.py).
+# For training use requirements.txt.
+flask>=3.0
+gunicorn>=22.0
+numpy>=1.24,<3
+opencv-python-headless>=4.8,<5   # 5.x no longer bundles the Haar cascades
+dlib-bin>=19.24

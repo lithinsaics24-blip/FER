@@ -2,8 +2,8 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+# dlib landmark model (~100 MB, over GitHub's limit) - fetched by download_models.py
 models/*.dat
-models/*.keras
-models/*.h5
+models/*.bz2
 data/*
 !data/.gitkeep

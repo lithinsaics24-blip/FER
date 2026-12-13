@@ -11,7 +11,10 @@ import urllib.request
 
 import config
 
-URL = "http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2"
+URLS = [
+    "https://raw.githubusercontent.com/davisking/dlib-models/master/shape_predictor_68_face_landmarks.dat.bz2",
+    "http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2",
+]
 
 
 def main():
@@ -21,8 +24,15 @@ def main():
         print("Already present:", dst)
         return
     tmp = dst.with_suffix(".dat.bz2")
-    print("Downloading", URL)
-    urllib.request.urlretrieve(URL, tmp)
+    for url in URLS:
+        try:
+            print("Downloading", url)
+            urllib.request.urlretrieve(url, tmp)
+            break
+        except Exception as e:
+            print("  failed:", e)
+    else:
+        raise SystemExit("Could not download the landmark model - see the instructions at the top of this file.")
     print("Extracting ...")
     with bz2.open(tmp, "rb") as src, open(dst, "wb") as out:
         shutil.copyfileobj(src, out)

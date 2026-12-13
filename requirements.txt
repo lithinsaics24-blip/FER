@@ -1,6 +1,6 @@
 # Python 3.10 - 3.12 recommended
 tensorflow>=2.15,<2.20        # CNN + fusion networks (Keras)
-opencv-python>=4.8            # Haar cascade face detection, image processing
+opencv-python>=4.8,<5           # Haar cascade face detection, image processing
 dlib-bin>=19.24               # prebuilt dlib wheels (or: pip install dlib, needs CMake + C++ compiler)
 numpy>=1.24
 scikit-learn>=1.3             # evaluation metrics

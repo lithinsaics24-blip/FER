@@ -1,0 +1,17 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repository.
+services:
+  - type: web
+    name: affectlens-api
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements-server.txt && python download_models.py
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 app:app
+    healthCheckPath: /api/status
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: FER_ENGINE
+        value: numpy
+      - key: ALLOWED_ORIGINS
+        value: https://lithinsaics24-blip.github.io

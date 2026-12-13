@@ -7,6 +7,7 @@ Degrades gracefully:
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -20,33 +21,71 @@ from fer.preprocess import align_crop
 
 
 class ModelBundle:
-    """Loads whichever trained networks are available."""
+    """Loads whichever trained networks are available.
+
+    Engine: NumPy (models/numpy_weights.npz, no TensorFlow needed) when that file
+    exists, otherwise TensorFlow with the *.weights.h5 files. Set the environment
+    variable FER_ENGINE=tensorflow or FER_ENGINE=numpy to force one.
+    """
 
     def __init__(self):
         self.error = None
-        self.cnn = self.geo = self.fused = self.explain = None
+        self.engine = None
+        self.cnn = self.geo = self.fused = None     # callables on NumPy arrays
         self.mean = self.std = None
+        if config.GEO_SCALER.is_file():
+            z = np.load(config.GEO_SCALER)
+            self.mean, self.std = z["mean"].astype(np.float32), z["std"].astype(np.float32)
+        want = os.environ.get("FER_ENGINE", "auto").lower()
+        if want == "numpy" or (want == "auto" and config.NUMPY_WEIGHTS.is_file()):
+            self._load_numpy()
+        else:
+            self._load_tensorflow()
+
+    def _load_numpy(self):
+        if not config.NUMPY_WEIGHTS.is_file():
+            self.error = "models/numpy_weights.npz not found - run python -m training.export_numpy"
+            return
         try:
-            import tensorflow as tf  # noqa: F401
+            from fer import npmodels
+            nets = npmodels.load(config.NUMPY_WEIGHTS)
+        except Exception as e:
+            self.error = f"Could not load NumPy weights: {e}"
+            return
+        self.engine = "numpy"
+        if "cnn_only" in nets:
+            self.cnn = nets["cnn_only"]
+        if "geometric_only" in nets and self.mean is not None:
+            self.geo = nets["geometric_only"]
+        if "fused" in nets and self.mean is not None:
+            self.fused = nets["fused"]
+
+    def _load_tensorflow(self):
+        try:
+            import tensorflow as tf
             from fer import models as M
         except Exception as e:  # TensorFlow missing
             self.error = f"TensorFlow not available: {e}"
             return
-        self._tf = tf
-        if config.GEO_SCALER.is_file():
-            z = np.load(config.GEO_SCALER)
-            self.mean, self.std = z["mean"].astype(np.float32), z["std"].astype(np.float32)
+        self.engine = "tensorflow"
+        T = tf.convert_to_tensor
         try:
             if config.CNN_WEIGHTS.is_file():
-                self.cnn = M.build_cnn_only()
-                self.cnn.load_weights(str(config.CNN_WEIGHTS))
+                m = M.build_cnn_only()
+                m.load_weights(str(config.CNN_WEIGHTS))
+                self.cnn = lambda x, m=m: m({"image": T(x)}, training=False).numpy()
             if config.GEO_WEIGHTS.is_file() and self.mean is not None:
-                self.geo = M.build_geometric_only()
-                self.geo.load_weights(str(config.GEO_WEIGHTS))
+                m = M.build_geometric_only()
+                m.load_weights(str(config.GEO_WEIGHTS))
+                self.geo = lambda g, m=m: m({"geometry": T(g)}, training=False).numpy()
             if config.FUSED_WEIGHTS.is_file() and self.mean is not None:
-                self.explain = M.build_fused(explain=True)
-                self.explain.load_weights(str(config.FUSED_WEIGHTS))
-                self.fused = self.explain
+                m = M.build_fused(explain=True)
+                m.load_weights(str(config.FUSED_WEIGHTS))
+
+                def fused(x, g, q, m=m):
+                    p, a = m({"image": T(x), "geometry": T(g), "quality": T(q)}, training=False)
+                    return p.numpy(), a.numpy()
+                self.fused = fused
         except Exception as e:
             self.error = f"Could not load model weights: {e}"
 
@@ -63,27 +102,25 @@ class ModelBundle:
     def predict(self, X: np.ndarray, G: np.ndarray, Q: np.ndarray) -> dict:
         """X (n,48,48,1) uint8->float, G (n,GEO_DIM), Q (n,1)."""
         out, t = {}, {}
-        tf = self._tf
-        Xt = tf.convert_to_tensor(X.astype(np.float32))
+        X = X.astype(np.float32)
         if self.cnn is not None:
             t0 = time.perf_counter()
-            out["cnn"] = self.cnn({"image": Xt}, training=False).numpy()
+            out["cnn"] = np.asarray(self.cnn(X))
             t["cnn"] = (time.perf_counter() - t0) * 1000
         if self.mean is not None and (self.geo is not None or self.fused is not None):
-            Gs = tf.convert_to_tensor(self.standardise(G, Q))
-            Qt = tf.convert_to_tensor(Q.astype(np.float32))
+            Gs = self.standardise(G, Q)
+            Qf = Q.astype(np.float32)
             if self.geo is not None:
                 t0 = time.perf_counter()
-                p = self.geo({"geometry": Gs}, training=False).numpy()
+                p = np.array(self.geo(Gs))
                 p[Q[:, 0] <= 0] = np.nan       # undefined without landmarks
                 out["geometric"] = p
                 t["geometric"] = (time.perf_counter() - t0) * 1000
-            if self.explain is not None:
+            if self.fused is not None:
                 t0 = time.perf_counter()
-                probs, att = self.explain({"image": Xt, "geometry": Gs, "quality": Qt},
-                                          training=False)
-                out["fused"] = probs.numpy()
-                out["gate"] = att.numpy().mean(axis=1) * Q[:, 0]
+                probs, att = self.fused(X, Gs, Qf)
+                out["fused"] = np.asarray(probs)
+                out["gate"] = np.asarray(att).mean(axis=1) * Q[:, 0]
                 t["fused"] = (time.perf_counter() - t0) * 1000
         out["timing"] = t
         return out
@@ -116,6 +153,7 @@ class EmotionPipeline:
             "landmarks_ready": self.landmarker.available,
             "models": self.models.loaded,
             "model_error": self.models.error,
+            "engine": self.models.engine,
             "metrics_available": config.METRICS_JSON.is_file(),
             "emotions": config.EMOTIONS,
             "geo_dim": geometry.GEO_DIM,

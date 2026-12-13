@@ -177,6 +177,10 @@ def main():
         log["fused"] = {"history": hist, "seconds": secs, "params": M.count_params(m)}
 
     log_path.write_text(json.dumps(log))
+    from training.export_numpy import export
+    exported = export()
+    if exported:
+        print("Exported", ", ".join(exported), "for the TensorFlow-free server ->", config.NUMPY_WEIGHTS)
     print("\nDone. Weights in", config.MODELS_DIR, "- now run: python -m training.evaluate")
 
 
