@@ -1,0 +1,49 @@
+# Publishes the static frontend (templates/ + static/) to GitHub Pages.
+# The Python backend runs elsewhere; set its URL in
+# Settings -> Secrets and variables -> Actions -> Variables -> BACKEND_URL.
+name: Deploy frontend to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["templates/**", "static/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build static site
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          mkdir -p _site
+          cp -r static _site/static
+          sed -E "s#\{\{ *url_for\('static', *filename='([^']+)'\) *\}\}#static/\1#g" templates/index.html > _site/index.html
+          if grep -q '{{\|{%' _site/index.html; then echo "Unconverted template tags left"; exit 1; fi
+          printf 'window.AFFECTLENS_API = "%s";\n' "${BACKEND_URL%/}" > _site/static/js/config.js
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -81,6 +81,39 @@ The app degrades gracefully: without trained weights it still detects faces, lan
 features; without the dlib model it predicts with the CNN alone (geometric branch gated off).
 The webcam works on `localhost`; to use it from another device serve the app over HTTPS.
 
+## 5. Deployment (GitHub Pages frontend + hosted backend)
+
+GitHub Pages only serves static files, so the site is split in two:
+the **frontend** (`templates/`, `static/`) on GitHub Pages and the **Python backend** (`app.py`) on a
+container host. Hugging Face Spaces is recommended: the free CPU tier has 16 GB RAM, which is enough for TensorFlow.
+
+**Backend on Hugging Face Spaces**
+1. Train the models (section 3) so `models/` holds the `*.weights.h5`, `geo_scaler.npz` and `metrics.json` files.
+2. Create a Space at huggingface.co/new-space, choose **Docker** (blank template), CPU basic.
+3. Push this project to the Space repository **including the `models/` files**. They are git-ignored on
+   GitHub, so add them with `git add -f models/*.h5 models/*.npz models/*.json models/figures`; files over 10 MB need Git LFS.
+   The Space's `README.md` must start with this header:
+   ```yaml
+   ---
+   title: AffectLens
+   sdk: docker
+   app_port: 7860
+   ---
+   ```
+4. Optional: in the Space settings set the variable `ALLOWED_ORIGINS=https://<github-user>.github.io` (default `*`).
+5. The backend URL is `https://<hf-user>-<space-name>.hf.space`; check `<url>/api/status`.
+
+The same `Dockerfile` works on Render, Railway, Fly.io or Google Cloud Run (it reads `PORT`); allow at least 2 GB RAM.
+
+**Frontend on GitHub Pages**
+1. Repository **Settings → Pages → Source: GitHub Actions**.
+2. **Settings → Secrets and variables → Actions → Variables**: add `BACKEND_URL` = the backend URL above.
+3. Run the **Deploy frontend to GitHub Pages** workflow (Actions tab), or push a change to `templates/` or `static/`.
+4. The site is at `https://<github-user>.github.io/<repo>/`. You can point it at another backend
+   with `?api=https://other-backend` (remembered in the browser; `?api=` resets it).
+
+The webcam works because both GitHub Pages and Spaces use HTTPS.
+
 ## Research gaps addressed
 
 | Gap (literature survey) | Response in this system |
