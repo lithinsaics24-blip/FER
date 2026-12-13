@@ -3,6 +3,9 @@
 Primary detector : OpenCV Haar cascade (as proposed in the design).
 Fallback detector: dlib HOG frontal detector, used when the cascade finds no
                    face (improves recall on tilted / poorly lit faces).
+Verification     : every Haar box must be confirmed by OpenCV's YuNet CNN face
+                   detector (or, without its model file, by dlib HOG) - this
+                   removes Haar false positives on clothing and textures.
 Preprocessing    : grayscale + CLAHE (contrast-limited histogram equalisation)
                    to reduce the effect of uneven illumination.
 """
@@ -86,8 +89,15 @@ def _find_cascade() -> str | None:
 
 
 class FaceDetector:
-    def __init__(self, min_face: int = 40):
+    def __init__(self, min_face: int = 40, verifier_model=None):
         self.min_face = min_face
+        self.yunet = None
+        if verifier_model is not None and os.path.isfile(str(verifier_model)) \
+                and hasattr(cv2, "FaceDetectorYN"):
+            try:
+                self.yunet = cv2.FaceDetectorYN.create(str(verifier_model), "", (320, 320), 0.6, 0.3, 50)
+            except Exception:
+                self.yunet = None
         path = _find_cascade()
         self.cascade = cv2.CascadeClassifier(path) if path else None
         if self.cascade is not None and self.cascade.empty():
@@ -105,6 +115,8 @@ class FaceDetector:
             parts.append("OpenCV Haar cascade")
         if self.hog is not None:
             parts.append("dlib HOG (fallback)")
+        if self.yunet is not None:
+            parts.append("YuNet verification")
         return " + ".join(parts) or "unavailable"
 
     def detect(self, gray: np.ndarray, max_faces: int = 5) -> list[FaceBox]:
@@ -115,13 +127,17 @@ class FaceDetector:
                 gray, scaleFactor=1.1, minNeighbors=6,
                 minSize=(self.min_face, self.min_face))
             boxes = [FaceBox(int(x), int(y), int(w), int(h), "haar") for (x, y, w, h) in rects]
-            if boxes and self.hog is not None:
+            if boxes and (self.yunet is not None or self.hog is not None):
                 # The Haar cascade gives false positives on clothing and textures:
-                # keep only boxes that dlib's HOG detector confirms in the same region.
-                confirmed = [b for b in boxes if self._hog_confirms(gray, b)]
+                # keep only boxes that YuNet (or dlib HOG) confirms in the same region.
+                if self.yunet is not None:
+                    dnn = self._yunet_boxes(gray)
+                    confirmed = [b for b in boxes if any(_iou(b, d) > 0.3 for d in dnn)]
+                else:
+                    confirmed = [b for b in boxes if self._hog_confirms(gray, b)]
                 if confirmed:
                     boxes = confirmed
-                elif len(boxes) > 1:
+                elif len(boxes) > 1 or self.yunet is not None:
                     boxes = []          # nothing confirmed: let the HOG search below decide
         if not boxes and self.hog is not None:
             # upsample once for small faces in small frames
@@ -131,11 +147,19 @@ class FaceDetector:
                 w, h = r.right() - x, r.bottom() - y
                 if w >= self.min_face * 0.8:
                     boxes.append(FaceBox(x, y, w, h, "hog"))
-        if not boxes and self.cascade is not None and rects is not None and len(rects):
+        if not boxes and self.yunet is None and rects is not None and len(rects):
             r = max(rects, key=lambda r: r[2] * r[3])  # last resort: largest Haar box
             boxes = [FaceBox(int(r[0]), int(r[1]), int(r[2]), int(r[3]), "haar")]
         boxes.sort(key=lambda b: b.w * b.h, reverse=True)
         return _nms(boxes)[:max_faces]
+
+    def _yunet_boxes(self, gray: np.ndarray) -> list["FaceBox"]:
+        h, w = gray.shape[:2]
+        self.yunet.setInputSize((w, h))
+        _, faces = self.yunet.detect(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR))
+        if faces is None:
+            return []
+        return [FaceBox(int(f[0]), int(f[1]), int(f[2]), int(f[3]), "yunet") for f in faces]
 
     def _hog_confirms(self, gray: np.ndarray, b: "FaceBox") -> bool:
         """Run the HOG detector on a padded crop around b (rescaled so the face is ~120 px)."""
@@ -155,6 +179,14 @@ class FaceDetector:
             if union and ix * iy / union > 0.25:
                 return True
         return False
+
+
+def _iou(a: FaceBox, b: FaceBox) -> float:
+    ix = max(0, min(a.x + a.w, b.x + b.w) - max(a.x, b.x))
+    iy = max(0, min(a.y + a.h, b.y + b.h) - max(a.y, b.y))
+    inter = ix * iy
+    union = a.w * a.h + b.w * b.h - inter
+    return inter / union if union else 0.0
 
 
 def _nms(boxes: list[FaceBox], thr: float = 0.3) -> list[FaceBox]:

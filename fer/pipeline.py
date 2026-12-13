@@ -141,7 +141,7 @@ def _top(p) -> dict | None:
 
 class EmotionPipeline:
     def __init__(self):
-        self.detector = FaceDetector(min_face=config.MIN_FACE_PX)
+        self.detector = FaceDetector(min_face=config.MIN_FACE_PX, verifier_model=config.YUNET_MODEL)
         self.landmarker = LandmarkDetector(config.DLIB_PREDICTOR)
         self.models = ModelBundle()
         self.lock = threading.Lock()
@@ -154,6 +154,7 @@ class EmotionPipeline:
             "models": self.models.loaded,
             "model_error": self.models.error,
             "engine": self.models.engine,
+            "version": (os.environ.get("RENDER_GIT_COMMIT") or "local")[:7],
             "metrics_available": config.METRICS_JSON.is_file(),
             "emotions": config.EMOTIONS,
             "geo_dim": geometry.GEO_DIM,

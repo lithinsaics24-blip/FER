@@ -18,6 +18,8 @@ LANDMARK_UPSCALE = 192             # FER crops are upscaled before running dlib
 
 # Model artefacts (written by training/train.py)
 DLIB_PREDICTOR = MODELS_DIR / "shape_predictor_68_face_landmarks.dat"
+# OpenCV YuNet face detector (MIT licence, opencv_zoo), used to reject Haar false positives
+YUNET_MODEL = MODELS_DIR / "face_detection_yunet_2023mar.onnx"
 CNN_WEIGHTS = MODELS_DIR / "cnn_only.weights.h5"
 GEO_WEIGHTS = MODELS_DIR / "geometric_only.weights.h5"
 FUSED_WEIGHTS = MODELS_DIR / "fused.weights.h5"
