@@ -1,6 +1,7 @@
 # Publishes the static frontend (templates/ + static/) to GitHub Pages.
 # The Python backend runs elsewhere; set its URL in
-# Settings -> Secrets and variables -> Actions -> Variables -> BACKEND_URL.
+# Settings -> Secrets and variables -> Actions -> Variables -> BACKEND_URL
+# (defaults to the Render service below when that variable is not set).
 name: Deploy frontend to GitHub Pages
 
 on:
@@ -25,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build static site
         env:
-          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://affectlens-api-khi0.onrender.com' }}
         run: |
           mkdir -p _site
           cp -r static _site/static

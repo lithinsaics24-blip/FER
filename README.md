@@ -108,7 +108,7 @@ The dlib landmark model is not committed (100 MB); Render downloads it during th
 1. Sign in at render.com with GitHub and allow access to this repository.
 2. **New → Blueprint**, pick this repository, and click **Apply**. `render.yaml` sets up everything
    (Python 3.11, build command, gunicorn start command, health check, CORS for the GitHub Pages site).
-3. Wait for the first build (~5 min). The backend URL looks like `https://affectlens-api.onrender.com`.
+3. Wait for the first build (~5 min). The backend URL looks like `https://affectlens-api-khi0.onrender.com` (this project's service).
    Open `<url>/api/status`: `"engine": "numpy"` and all `models` `true` means it is ready.
 
 Free Render services sleep after 15 minutes without traffic; the first request after that takes about a minute.
