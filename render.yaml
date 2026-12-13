@@ -13,5 +13,3 @@ services:
         value: "3.11.11"
       - key: FER_ENGINE
         value: numpy
-      - key: ALLOWED_ORIGINS
-        value: https://lithinsaics24-blip.github.io

@@ -57,16 +57,9 @@
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600);
   }
-  // Backend base URL: "" = same server (python app.py). On GitHub Pages it comes from
-  // static/js/config.js, or can be overridden once with ?api=https://your-backend and is remembered.
-  const API_BASE = (() => {
-    const q = new URLSearchParams(location.search).get("api");
-    if (q !== null) { localStorage.setItem("affectlens_api", q); }
-    return (localStorage.getItem("affectlens_api") || window.AFFECTLENS_API || "").replace(/\/+$/, "");
-  })();
   async function api(url, opts) {
     let r;
-    try { r = await fetch(API_BASE + url, opts); }
+    try { r = await fetch(url, opts); }
     catch (e) { throw new Error("Can't reach the analysis server. If it was asleep it needs about a minute to start; try again shortly."); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -95,11 +88,6 @@
       state.status = await api("/api/status");
     } catch (e) {
       $("#sysStatus").className = "sys bad"; $("#sysStatus").lastChild.textContent = "Server unreachable";
-      if (location.protocol !== "file:" && !location.port && !API_BASE) {
-        const b = $("#setupBanner");
-        b.innerHTML = "<b>No backend configured</b><ul><li>This page needs the AffectLens Python server. Open it with <code>?api=https://your-backend-url</code>, or set the <code>BACKEND_URL</code> repository variable and re-run the Pages workflow.</li></ul>";
-        b.hidden = false;
-      }
       return;
     }
     const s = state.status, issues = [];
