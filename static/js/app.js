@@ -65,9 +65,15 @@
     return (localStorage.getItem("affectlens_api") || window.AFFECTLENS_API || "").replace(/\/+$/, "");
   })();
   async function api(url, opts) {
-    const r = await fetch(API_BASE + url, opts);
+    let r;
+    try { r = await fetch(API_BASE + url, opts); }
+    catch (e) { throw new Error("Can't reach the analysis server. If it was asleep it needs about a minute to start; try again shortly."); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+    if (!r.ok) {
+      if (r.status === 413) throw new Error("Image too large. Use a smaller photo.");
+      if (r.status === 502 || r.status === 503 || r.status === 504) throw new Error("The analysis server is starting up or busy. Try again in a minute.");
+      throw new Error(j.error || `Request failed (${r.status})`);
+    }
     return j;
   }
   const hasModel = () => state.status && Object.values(state.status.models).some(Boolean);
@@ -346,16 +352,27 @@
 
   // ------------------------------------------------------------------ image
   const imgCanvas = $("#imgCanvas");
+  // Photos are shrunk in the browser before upload (the server works at <= 960 px anyway):
+  // a 12 MP phone photo becomes ~200 KB instead of ~10 MB of base64.
+  const UPLOAD_MAX_SIDE = 1280;
   function handleFile(file) {
     if (!file) return;
-    if (!/image\/(png|jpe?g)/.test(file.type)) { toast("Choose a JPG or PNG image."); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => analyseImage(img, reader.result);
-      img.src = reader.result;
+    if (file.type && !file.type.startsWith("image/")) { toast("Choose an image file (JPG, PNG or WebP)."); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const f = Math.min(1, UPLOAD_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL("image/jpeg", 0.92);
+      const small = new Image();
+      small.onload = () => analyseImage(small, dataUrl);
+      small.src = dataUrl;
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); toast("This image format can't be opened in the browser. Use JPG or PNG."); };
+    img.src = url;
   }
   async function analyseImage(img, dataUrl) {
     state.img = img; $("#imgEmpty").hidden = true; $("#imgSpin").hidden = false;

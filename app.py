@@ -40,6 +40,11 @@ def add_cors_headers(resp):
     return resp
 
 
+@app.errorhandler(413)
+def too_large(_e):
+    return jsonify({"error": "Image too large (max 12 MB). Use a smaller photo."}), 413
+
+
 @app.get("/")
 def index():
     return render_template("index.html")

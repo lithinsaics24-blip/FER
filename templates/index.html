@@ -94,12 +94,12 @@
       <header class="page-head">
         <div>
           <h1>Image analysis</h1>
-          <p>Analyse a photo with up to five faces. JPG or PNG, up to 12 MB.</p>
+          <p>Analyse a photo with up to five faces. JPG, PNG or WebP, any size (it is resized before upload).</p>
         </div>
         <div class="head-actions">
           <button class="btn" id="downloadBtn" disabled><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><span>Download annotated</span></button>
           <label class="btn primary" for="fileInput"><svg viewBox="0 0 24 24"><path d="M12 20V9m0 0l-4 4m4-4l4 4M5 4h14"/></svg><span>Choose image</span></label>
-          <input type="file" id="fileInput" accept="image/png,image/jpeg" hidden>
+          <input type="file" id="fileInput" accept="image/*" hidden>
         </div>
       </header>
       <div class="workspace">
