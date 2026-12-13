@@ -192,10 +192,13 @@
         return `<tr><td>${BRANCH_NAME[k]}</td><td>${t ? `<span class="chip"><i style="background:${COLOR[t.label]}"></i>${t.label}</span>` : '<span class="muted">' + (k === "geometric" && !face.landmarks ? "no landmarks" : "not trained") + "</span>"}</td><td>${t ? pct(t.confidence) : ""}</td></tr>`;
       }).join("");
       const tops = ["cnn", "geometric"].map(k => br[k] && br[k].top && br[k].top.label).filter(Boolean);
+      const fusedTop = br.fused && br.fused.top && br.fused.top.label;
       let agree = "";
-      if (tops.length === 2) agree = tops[0] === tops[1]
-        ? "Both branches agree, so the fused result is well supported."
-        : "The branches disagree; the fusion network weighs them using the attention gate.";
+      if (tops.length === 2) {
+        if (tops[0] !== tops[1]) agree = "The branches disagree; the fusion network weighs them using the attention gate.";
+        else if (!fusedTop || fusedTop === tops[0]) agree = "All models agree, so the result is well supported.";
+        else agree = `Both single branches say ${tops[0]}, but the fusion network combines their full probability profiles and picks ${fusedTop}. Treat this result as uncertain.`;
+      }
       branchCard = `<div class="card"><h3>Branch comparison</h3><table class="branches">${rows}</table>${agree ? `<div class="agree">${agree}</div>` : ""}</div>`;
     }
 
