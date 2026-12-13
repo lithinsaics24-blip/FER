@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AffectLens · Hybrid Facial Emotion Recognition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" class="brand-mark" aria-hidden="true">
+        <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="2.4"/>
+        <circle cx="13.5" cy="16" r="2" fill="currentColor"/><circle cx="26.5" cy="16" r="2" fill="currentColor"/>
+        <path d="M12 25 Q20 31 28 25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M13.5 16 L20 22 L26.5 16 M20 22 L12 25 M20 22 L28 25" stroke="currentColor" stroke-width="1" opacity=".55" fill="none"/>
+      </svg>
+      <div><div class="brand-name">AffectLens</div><div class="brand-sub">Hybrid FER</div></div>
+    </div>
+    <a href="#live" class="nav-link" data-page="live">
+      <svg viewBox="0 0 24 24"><path d="M3 7h3l2-3h8l2 3h3v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Live analysis</a>
+    <a href="#image" class="nav-link" data-page="image">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Image analysis</a>
+    <a href="#insights" class="nav-link" data-page="insights">
+      <svg viewBox="0 0 24 24"><path d="M3 20h18M6 16v-5M11 16V6M16 16v-8M20 16v-3"/></svg>Session insights</a>
+    <a href="#evaluation" class="nav-link" data-page="evaluation">
+      <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 10h16M10 4v16"/></svg>Model evaluation</a>
+    <a href="#about" class="nav-link" data-page="about">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>How it works</a>
+    <div class="rail-foot">
+      <div class="sys" id="sysStatus"><span class="dot"></span>Connecting…</div>
+      <p>Frames are analysed in memory and never saved.</p>
+    </div>
+  </nav>
+
+  <main>
+    <div id="setupBanner" class="banner" hidden></div>
+
+    <!-- ===================== LIVE ===================== -->
+    <section class="page" id="page-live">
+      <header class="page-head">
+        <div>
+          <h1>Live analysis</h1>
+          <p>Your webcam feed runs through face detection, 68-point landmarks, geometric features and the fused CNN.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn primary" id="camBtn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Start camera</span></button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <div class="stage-col">
+          <div class="stage" id="liveStage">
+            <video id="video" autoplay playsinline muted></video>
+            <canvas id="liveOverlay"></canvas>
+            <div class="stage-empty" id="liveEmpty">
+              <svg viewBox="0 0 120 120" aria-hidden="true" class="face-glyph">
+                <g fill="currentColor">
+                  <circle cx="22" cy="48" r="2.2"/><circle cx="24" cy="62" r="2.2"/><circle cx="28" cy="75" r="2.2"/><circle cx="35" cy="87" r="2.2"/><circle cx="46" cy="97" r="2.2"/><circle cx="60" cy="101" r="2.2"/><circle cx="74" cy="97" r="2.2"/><circle cx="85" cy="87" r="2.2"/><circle cx="92" cy="75" r="2.2"/><circle cx="96" cy="62" r="2.2"/><circle cx="98" cy="48" r="2.2"/>
+                  <circle cx="32" cy="38" r="2"/><circle cx="40" cy="35" r="2"/><circle cx="49" cy="37" r="2"/><circle cx="71" cy="37" r="2"/><circle cx="80" cy="35" r="2"/><circle cx="88" cy="38" r="2"/>
+                  <circle cx="36" cy="49" r="2"/><circle cx="43" cy="46" r="2"/><circle cx="50" cy="49" r="2"/><circle cx="43" cy="52" r="2"/><circle cx="70" cy="49" r="2"/><circle cx="77" cy="46" r="2"/><circle cx="84" cy="49" r="2"/><circle cx="77" cy="52" r="2"/>
+                  <circle cx="60" cy="50" r="2"/><circle cx="60" cy="59" r="2"/><circle cx="60" cy="67" r="2"/><circle cx="53" cy="70" r="2"/><circle cx="67" cy="70" r="2"/>
+                  <circle cx="45" cy="82" r="2"/><circle cx="52" cy="79" r="2"/><circle cx="60" cy="80" r="2"/><circle cx="68" cy="79" r="2"/><circle cx="75" cy="82" r="2"/><circle cx="68" cy="87" r="2"/><circle cx="60" cy="89" r="2"/><circle cx="52" cy="87" r="2"/>
+                </g>
+              </svg>
+              <p>Start the camera to begin. Face the camera in even light for the most reliable landmarks.</p>
+            </div>
+            <div class="stage-hud" id="liveHud" hidden>
+              <span id="hudFps">0 fps</span><span id="hudLat">– ms</span><span id="hudFaces">0 faces</span>
+            </div>
+          </div>
+          <div class="controls">
+            <label class="seg-label">Prediction source</label>
+            <div class="seg" id="branchSeg" role="radiogroup" aria-label="Prediction source">
+              <button data-branch="fused" class="on" role="radio" aria-checked="true">Fused</button>
+              <button data-branch="cnn" role="radio" aria-checked="false">CNN only</button>
+              <button data-branch="geometric" role="radio" aria-checked="false">Geometry only</button>
+            </div>
+            <label class="toggle"><input type="checkbox" id="optMesh" checked><span></span>Landmark mesh</label>
+            <label class="toggle"><input type="checkbox" id="optSmooth" checked><span></span>Temporal smoothing</label>
+            <label class="toggle"><input type="checkbox" id="optMirror" checked><span></span>Mirror view</label>
+          </div>
+        </div>
+        <aside class="readout" id="liveReadout"></aside>
+      </div>
+    </section>
+
+    <!-- ===================== IMAGE ===================== -->
+    <section class="page" id="page-image" hidden>
+      <header class="page-head">
+        <div>
+          <h1>Image analysis</h1>
+          <p>Analyse a photo with up to five faces. JPG or PNG, up to 12 MB.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="downloadBtn" disabled><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><span>Download annotated</span></button>
+          <label class="btn primary" for="fileInput"><svg viewBox="0 0 24 24"><path d="M12 20V9m0 0l-4 4m4-4l4 4M5 4h14"/></svg><span>Choose image</span></label>
+          <input type="file" id="fileInput" accept="image/png,image/jpeg" hidden>
+        </div>
+      </header>
+      <div class="workspace">
+        <div class="stage-col">
+          <div class="stage drop" id="dropZone">
+            <canvas id="imgCanvas" hidden></canvas>
+            <div class="stage-empty" id="imgEmpty">
+              <svg viewBox="0 0 24 24" class="drop-icon"><path d="M12 16V5m0 0l-4 4m4-4l4 4M4 15v4h16v-4"/></svg>
+              <p><strong>Drop an image here</strong> or use “Choose image”.</p>
+            </div>
+            <div class="spinner" id="imgSpin" hidden></div>
+          </div>
+          <div class="face-tabs" id="faceTabs"></div>
+        </div>
+        <aside class="readout" id="imgReadout"></aside>
+      </div>
+    </section>
+
+    <!-- ===================== INSIGHTS ===================== -->
+    <section class="page" id="page-insights" hidden>
+      <header class="page-head">
+        <div>
+          <h1>Session insights</h1>
+          <p>A summary of every frame analysed since this page was opened. Useful for tracking how expression changes over a session.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="clearSession">Clear session</button>
+          <button class="btn primary" id="exportCsv"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><span>Export CSV</span></button>
+        </div>
+      </header>
+      <div class="stat-row" id="sessionStats"></div>
+      <div class="panel">
+        <div class="panel-head"><h2>Emotion timeline</h2><span class="muted" id="timelineNote">Most recent 3 minutes</span></div>
+        <canvas id="timeline" height="260"></canvas>
+      </div>
+      <div class="grid-2">
+        <div class="panel"><div class="panel-head"><h2>Distribution</h2></div><div id="distBars"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Emotional valence</h2><span class="muted">−1 negative · +1 positive</span></div><canvas id="valence" height="200"></canvas></div>
+      </div>
+    </section>
+
+    <!-- ===================== EVALUATION ===================== -->
+    <section class="page" id="page-evaluation" hidden>
+      <header class="page-head">
+        <div>
+          <h1>Model evaluation</h1>
+          <p id="evalSub">Results on the FER2013 test split, produced by <code>python -m training.evaluate</code>.</p>
+        </div>
+      </header>
+      <div id="evalBody"></div>
+    </section>
+
+    <!-- ===================== ABOUT ===================== -->
+    <section class="page" id="page-about" hidden>
+      <header class="page-head">
+        <div>
+          <h1>How it works</h1>
+          <p>Facial Emotion Recognition using Geometric Landmark Features: a CNN appearance branch and a landmark geometry branch, combined by a quality-aware attention gate.</p>
+        </div>
+      </header>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Pipeline</h2></div>
+        <div class="arch">
+          <div class="arch-node in"><b>Image / webcam</b><span>Upload or capture</span></div>
+          <div class="arch-arrow"></div>
+          <div class="arch-node"><b>Face detection</b><span>Haar cascade · HOG fallback · CLAHE</span></div>
+          <div class="arch-arrow"></div>
+          <div class="arch-branches">
+            <div class="arch-branch">
+              <div class="arch-tag">Appearance branch</div>
+              <div class="arch-node"><b>Roll alignment + crop</b><span>48 × 48 grayscale</span></div>
+              <div class="arch-arrow v"></div>
+              <div class="arch-node"><b>Lightweight CNN</b><span>4 conv blocks · 256-d embedding</span></div>
+            </div>
+            <div class="arch-branch">
+              <div class="arch-tag">Geometric branch</div>
+              <div class="arch-node"><b>68 landmarks</b><span>dlib shape predictor · quality q</span></div>
+              <div class="arch-arrow v"></div>
+              <div class="arch-node"><b>Distances + angles</b><span>34 features + 136 coords</span></div>
+            </div>
+          </div>
+          <div class="arch-arrow"></div>
+          <div class="arch-node fuse"><b>Quality-aware fusion</b><span>attention gate × q</span></div>
+          <div class="arch-arrow"></div>
+          <div class="arch-node out"><b>7 emotions</b><span>label, probabilities, explanation</span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Research gaps addressed</h2><span class="muted">From the literature survey</span></div>
+        <table class="gaps">
+          <thead><tr><th>Gap in existing work</th><th>How this system responds</th></tr></thead>
+          <tbody id="gapRows"></tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>Modules</h2></div>
+          <ol class="modules">
+            <li><b>Image acquisition and face detection</b>Upload or webcam frames, grayscale, CLAHE illumination normalisation, Haar cascade with dlib HOG fallback.</li>
+            <li><b>Facial landmark detection</b>dlib 68-point predictor, head-pose estimate and a landmark-quality score.</li>
+            <li><b>Geometric feature extraction</b>Roll, scale and translation normalisation; Euclidean distances, three-point angles and ratios.</li>
+            <li><b>CNN-based emotion recognition</b>Roll-aligned 48 × 48 face, four convolution blocks, global pooling, softmax over seven emotions.</li>
+            <li><b>Feature fusion and output</b>Attention gate scaled by landmark quality, then a joint classifier; results drawn on the image.</li>
+          </ol>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Project team</h2></div>
+          <dl class="team">
+            <div><dt>Amasa Lithin Sai Reddy</dt><dd>1BF24CS039</dd></div>
+            <div><dt>Amit J</dt><dd>1BF24CS041</dd></div>
+            <div><dt>Guide</dt><dd>Dr. G R Asha, Professor</dd></div>
+          </dl>
+          <p class="muted small">Department of Computer Science &amp; Engineering, B.M.S. College of Engineering</p>
+          <p class="muted small">SDG 3 – Good Health and Well-being. This is a research prototype and is not a diagnostic tool.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
