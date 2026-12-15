@@ -133,6 +133,12 @@ def main():
     ap.add_argument("--epochs-fused", type=int, default=25)
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--resume", action="store_true",
+                    help="continue from the existing CNN-only / geometric-only weights "
+                         "(the fused model is always re-initialised from them)")
+    ap.add_argument("--lr-cnn", type=float, default=None, help="default 1e-3, or 5e-4 with --resume")
+    ap.add_argument("--lr-geo", type=float, default=None, help="default 1e-3, or 5e-4 with --resume")
+    ap.add_argument("--lr-fused", type=float, default=3e-4)
     args = ap.parse_args()
     keras.utils.set_random_seed(args.seed)
     todo = set(args.models.split(","))
@@ -142,21 +148,38 @@ def main():
     print("Class weights:", dict(zip(config.EMOTIONS, np.round(cw, 2))))
     log_path = config.MODELS_DIR / "training_history.json"
     log = json.loads(log_path.read_text()) if log_path.is_file() else {}
+    lr_cnn = args.lr_cnn or (5e-4 if args.resume else 1e-3)
+    lr_geo = args.lr_geo or (5e-4 if args.resume else 1e-3)
+
+    def record(key, hist, secs, params):
+        """Store the run; with --resume, append to the earlier history."""
+        prev = log.get(key) if args.resume else None
+        if prev:
+            hist = {k: prev["history"].get(k, []) + v for k, v in hist.items()}
+            secs += prev.get("seconds", 0)
+        log[key] = {"history": hist, "seconds": secs, "params": params}
+
+    def maybe_resume(m, path):
+        if args.resume and path.is_file():
+            m.load_weights(str(path))
+            print("  resumed from", path.name)
 
     if "cnn" in todo:
         print("\n=== [1/3] CNN-only (appearance branch) ===")
         m = M.build_cnn_only()
+        maybe_resume(m, config.CNN_WEIGHTS)
         m.summary()
-        hist, secs = fit(m, d, ["image"], args.epochs_cnn, 1e-3, args.batch, cw,
+        hist, secs = fit(m, d, ["image"], args.epochs_cnn, lr_cnn, args.batch, cw,
                          config.CNN_WEIGHTS, patience=12)
-        log["cnn"] = {"history": hist, "seconds": secs, "params": M.count_params(m)}
+        record("cnn", hist, secs, M.count_params(m))
 
     if "geometric" in todo:
         print("\n=== [2/3] Geometric-only (landmark branch) ===")
         m = M.build_geometric_only()
-        hist, secs = fit(m, d, ["geometry"], args.epochs_geo, 1e-3, args.batch, cw,
+        maybe_resume(m, config.GEO_WEIGHTS)
+        hist, secs = fit(m, d, ["geometry"], args.epochs_geo, lr_geo, args.batch, cw,
                          config.GEO_WEIGHTS, patience=15)
-        log["geometric"] = {"history": hist, "seconds": secs, "params": M.count_params(m)}
+        record("geometric", hist, secs, M.count_params(m))
 
     if "fused" in todo:
         print("\n=== [3/3] Fused CNN + geometric (proposed) ===")
@@ -172,7 +195,7 @@ def main():
             m.get_layer("geo_encoder").set_weights(src.get_layer("geo_encoder").get_weights())
             print("  initialised geometric branch from geometric-only weights")
         m.summary()
-        hist, secs = fit(m, d, ["image", "geometry", "quality"], args.epochs_fused, 3e-4,
+        hist, secs = fit(m, d, ["image", "geometry", "quality"], args.epochs_fused, args.lr_fused,
                          args.batch, cw, config.FUSED_WEIGHTS, patience=8)
         log["fused"] = {"history": hist, "seconds": secs, "params": M.count_params(m)}
 
